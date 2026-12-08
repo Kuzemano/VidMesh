@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VidMesh.Coordinator/VidMesh.Coordinator.csproj" />
+    <Project Path="src/VidMesh.Gateway/VidMesh.Gateway.csproj" />
+    <Project Path="src/VidMesh.Shared/VidMesh.Shared.csproj" />
+    <Project Path="src/VidMesh.StorageNode/VidMesh.StorageNode.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,6 @@
+@VidMesh.Gateway_HostAddress = http://localhost:5236
+
+GET {{VidMesh.Gateway_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

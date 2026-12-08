@@ -1,0 +1,6 @@
+@VidMesh.StorageNode_HostAddress = http://localhost:5140
+
+GET {{VidMesh.StorageNode_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

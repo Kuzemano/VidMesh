@@ -1,1 +1,39 @@
+# Secrets (keep .env.example committed)
 .env
+
+# .NET build output
+bin/
+obj/
+publish/
+
+# IDE / user files
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Runtime data created when you run the services locally
+data/
+*.db
+*.db-shm
+*.db-wal
+*.tmp
+
+# Test media (large, regenerate with ffmpeg)
+*.mp4
+*.ts
+*.m3u8
+
+# Frontend (your friend's folder)
+node_modules/
+dist/
+.next/
+
+# OS
+Thumbs.db
+.DS_Store
+
+
+
+docs/

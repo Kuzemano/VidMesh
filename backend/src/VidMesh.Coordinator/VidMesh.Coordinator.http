@@ -1,0 +1,6 @@
+@VidMesh.Coordinator_HostAddress = http://localhost:5005
+
+GET {{VidMesh.Coordinator_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
