@@ -1,0 +1,16 @@
+# Build output: Windows obj/bin folders break `dotnet restore` inside a Linux build
+**/bin
+**/obj
+
+# Local runtime data (chunks, databases, ffmpeg work files)
+**/data
+*.db
+*.db-shm
+*.db-wal
+*.tmp
+
+# IDE / user files
+**/.vs
+**/.idea
+**/.vscode
+*.user

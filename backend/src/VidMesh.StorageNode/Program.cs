@@ -1,20 +1,23 @@
-var builder = WebApplication.CreateBuilder(args);
+using Scalar.AspNetCore;
+using VidMesh.Shared;
+using VidMesh.StorageNode;
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+var builder = WebApplication.CreateBuilder(args);
+builder.AddVidMeshDefaults();
+
+builder.Services.Configure<NodeOptions>(builder.Configuration.GetSection(NodeOptions.SectionName));
+builder.Services.AddSingleton<ChunkStore>();
+builder.Services.AddCoordinatorClient();
+builder.Services.AddHostedService<HeartbeatService>();
 
 var app = builder.Build();
+app.UseVidMeshDefaults();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
+// Create the store now (not on first request) so a bad DataPath fails at startup and old .tmp files are cleaned.
+app.Services.GetRequiredService<ChunkStore>();
 
-app.UseHttpsRedirection();
+app.MapScalarApiReference();
 
-
+app.MapChunkEndpoints();
 
 app.Run();
-

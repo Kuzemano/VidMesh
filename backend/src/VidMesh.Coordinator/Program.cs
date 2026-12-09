@@ -1,18 +1,13 @@
-var builder = WebApplication.CreateBuilder(args);
+using Scalar.AspNetCore;
+using VidMesh.Shared;
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+var builder = WebApplication.CreateBuilder(args);
+builder.AddVidMeshDefaults();
 
 var app = builder.Build();
+app.UseVidMeshDefaults();
+app.MapScalarApiReference();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
-
-app.UseHttpsRedirection();
+// Endpoints are mapped here in later phases.
 
 app.Run();
-
