@@ -18,12 +18,9 @@ public static class WatchEndpoints
         return app;
     }
 
-    private static async Task<IResult> GetPlaylist(string videoId, ManifestCache manifests, ChunkFetcher fetcher, CancellationToken cancellationToken)
+    private static async Task<IResult> GetPlaylist(string videoId, ManifestCache manifests, CancellationToken cancellationToken)
     {
         var result = await manifests.GetAsync(videoId, cancellationToken);
-
-        if (result is { Status: LookupStatus.Ok, Manifest: not null })
-            fetcher.WarmUpInBackground(videoId, result.Manifest.Segments.Select(s => s.Hash));
 
         return result.Status switch
         {

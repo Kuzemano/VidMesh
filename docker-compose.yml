@@ -1,19 +1,12 @@
 # VidMesh: the whole cluster with one command:   docker compose up --build
 #
-#   coordinator  :5200   the brain: uploads, ffmpeg, database, repair
-#   gateway      :5100   what the video player talks to (playlist + chunks)
+#   coordinator  :5200        the brain: uploads, ffmpeg, database, repair
+#   gateway      :5100        what the video player talks to (playlist + chunks)
 #   node1..node4 :6001-6004   storage nodes, each with its own "disk" (a named volume)
 #
 # Containers reach each other by SERVICE NAME (http://node1:6001). Only the browser-facing addresses
 # (PUBLIC_GATEWAY_URL, FRONTEND_ORIGIN) use "localhost": they are what the user's BROWSER sees.
-# Secrets and addresses come from the .env file (copy .env.example to .env).
-
-x-storage-node: &storage-node
-  image: vidmesh/storage-node
-  restart: unless-stopped          # a crash restarts it; an explicit `docker stop` does not
-
-x-common-env: &common-env
-  Cluster__Key: ${CLUSTER_KEY:?set CLUSTER_KEY in the .env file (copy .env.example to .env)}
+# The secret and the optional addresses come from the .env file (copy .env.example to .env).
 
 services:
   coordinator:
@@ -26,7 +19,7 @@ services:
     ports:
       - "5200:5200"
     environment:
-      <<: *common-env
+      Cluster__Key: ${CLUSTER_KEY:?set CLUSTER_KEY in the .env file (copy .env.example to .env)}
       ASPNETCORE_HTTP_PORTS: "5200"
       ConnectionStrings__Coordinator: "Data Source=/data/coordinator.db"
       Coordinator__WorkDir: /tmp/vidmesh
@@ -46,22 +39,24 @@ services:
     ports:
       - "5100:5100"
     environment:
-      <<: *common-env
+      Cluster__Key: ${CLUSTER_KEY:?set CLUSTER_KEY in the .env file (copy .env.example to .env)}
       ASPNETCORE_HTTP_PORTS: "5100"
       Gateway__CoordinatorUrl: http://coordinator:5200
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:5173}
       Cors__AllowedOrigins__1: http://localhost:3000
 
+  # node1 builds the storage-node image; node2-4 reuse it (building it four times would clash on the image name).
   node1:
-    <<: *storage-node
+    image: vidmesh/storage-node
     container_name: node1
-    build:                           # the ONE storage-node image is built here; node2-4 reuse it
+    build:
       context: ./backend
       dockerfile: src/VidMesh.StorageNode/Dockerfile
+    restart: unless-stopped    # a crash restarts it; an explicit `docker stop` does not
     ports:
       - "6001:6001"
     environment:
-      <<: *common-env
+      Cluster__Key: ${CLUSTER_KEY:?set CLUSTER_KEY in the .env file (copy .env.example to .env)}
       ASPNETCORE_HTTP_PORTS: "6001"
       Node__Id: node-1
       Node__PublicAddress: http://node1:6001
@@ -71,12 +66,13 @@ services:
       - node1-data:/data
 
   node2:
-    <<: *storage-node               # same image and restart policy as node1; only the id, port and volume differ
+    image: vidmesh/storage-node
     container_name: node2
+    restart: unless-stopped
     ports:
       - "6002:6002"
     environment:
-      <<: *common-env
+      Cluster__Key: ${CLUSTER_KEY:?set CLUSTER_KEY in the .env file (copy .env.example to .env)}
       ASPNETCORE_HTTP_PORTS: "6002"
       Node__Id: node-2
       Node__PublicAddress: http://node2:6002
@@ -86,12 +82,13 @@ services:
       - node2-data:/data
 
   node3:
-    <<: *storage-node               # same image and restart policy as node1; only the id, port and volume differ
+    image: vidmesh/storage-node
     container_name: node3
+    restart: unless-stopped
     ports:
       - "6003:6003"
     environment:
-      <<: *common-env
+      Cluster__Key: ${CLUSTER_KEY:?set CLUSTER_KEY in the .env file (copy .env.example to .env)}
       ASPNETCORE_HTTP_PORTS: "6003"
       Node__Id: node-3
       Node__PublicAddress: http://node3:6003
@@ -101,12 +98,13 @@ services:
       - node3-data:/data
 
   node4:
-    <<: *storage-node               # same image and restart policy as node1; only the id, port and volume differ
+    image: vidmesh/storage-node
     container_name: node4
+    restart: unless-stopped
     ports:
       - "6004:6004"
     environment:
-      <<: *common-env
+      Cluster__Key: ${CLUSTER_KEY:?set CLUSTER_KEY in the .env file (copy .env.example to .env)}
       ASPNETCORE_HTTP_PORTS: "6004"
       Node__Id: node-4
       Node__PublicAddress: http://node4:6004

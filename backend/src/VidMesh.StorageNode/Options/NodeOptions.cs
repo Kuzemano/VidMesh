@@ -24,7 +24,4 @@ public class NodeOptions
 
     /// <summary>A save is refused (DiskFull) if it would leave less free space than this.</summary>
     public long MinFreeSpaceMb { get; set; } = 100;
-
-    /// <summary>How often the node re-reads and re-hashes all its chunks to catch silent corruption. 0 turns the scrubber off. Fractions allowed.</summary>
-    public double ScrubIntervalMinutes { get; set; } = 10;
 }

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Scalar.AspNetCore;
 using VidMesh.Gateway;
 using VidMesh.Shared;
@@ -11,7 +10,6 @@ builder.Services.AddCoordinatorClient();
 builder.Services.AddSingleton<ManifestCache>();
 builder.Services.AddSingleton<ChunkCache>();
 builder.Services.AddSingleton<ChunkFetcher>();
-builder.Services.TryAddSingleton(TimeProvider.System);
 
 var app = builder.Build();
 app.UseVidMeshDefaults();

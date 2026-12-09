@@ -5,12 +5,6 @@ using VidMesh.Shared;
 
 namespace VidMesh.Coordinator;
 
-/// <summary>What one repair pass found and did.</summary>
-public sealed record RepairSummary(int UnderReplicated, int Repaired, int Failed, int Skipped, int WithoutLiveCopy)
-{
-    public bool IsQuiet => UnderReplicated == 0 && WithoutLiveCopy == 0;
-}
-
 /// <summary>
 /// Keeps every chunk at its target number of LIVE copies. Every few seconds it finds chunks of finished videos that have
 /// too few live copies (a node died, a copy was found corrupt) and orders another node to copy them from a holder.
@@ -22,7 +16,8 @@ public class RepairService(
     IOptions<CoordinatorOptions> options,
     ILogger<RepairService> logger) : BackgroundService
 {
-    private int _lastReportedLost;
+    /// <summary>One chunk: every node with a row for it, and which of those are alive right now.</summary>
+    private sealed record Chunk(string Hash, HashSet<string> Holders, List<string> LiveHolders);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -33,7 +28,7 @@ public class RepairService(
             {
                 try
                 {
-                    await RunOnceAsync(stoppingToken);
+                    await RepairOnceAsync(stoppingToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -48,8 +43,7 @@ public class RepairService(
         }
     }
 
-    /// <summary>One repair pass. Public so it can also be run on demand.</summary>
-    public async Task<RepairSummary> RunOnceAsync(CancellationToken cancellationToken)
+    private async Task RepairOnceAsync(CancellationToken cancellationToken)
     {
         var settings = options.Value;
         var target = settings.ReplicationFactor;
@@ -58,15 +52,35 @@ public class RepairService(
         var db = scope.ServiceProvider.GetRequiredService<CoordinatorDb>();
         var nodes = scope.ServiceProvider.GetRequiredService<NodeClient>();
 
-        // 1. Where does every chunk stand?
-        var analysis = await ReplicationAnalyzer.AnalyzeAsync(db, registry, cancellationToken);
+        // 1. Where does every chunk stand? Only chunks used by a READY video count: chunks of failed or unfinished
+        //    uploads are ignored (an unfinished video has no segment rows yet, so repair never races the upload worker).
+        var rows = await db.ChunkLocations.AsNoTracking()
+            .Where(c => db.Segments.Any(s => s.Hash == c.Hash && s.Video!.Status == VideoStatus.Ready))
+            .Select(c => new { c.Hash, c.NodeId })
+            .ToListAsync(cancellationToken);
+
         var alive = registry.GetAlive().ToDictionary(n => n.NodeId, StringComparer.Ordinal);
 
-        // Chunks that are short of copies but still have at least one live copy to copy FROM. The most endangered go first.
-        var needing = analysis.Chunks
+        var chunks = rows.GroupBy(r => r.Hash)
+            .Select(g =>
+            {
+                var holders = g.Select(r => r.NodeId).ToHashSet(StringComparer.Ordinal);
+                return new Chunk(g.Key, holders, holders.Where(alive.ContainsKey).ToList());
+            })
+            .ToList();
+
+        // Chunks short of copies but with at least one live copy to copy FROM. The most endangered go first.
+        var needing = chunks
             .Where(c => c.LiveHolders.Count > 0 && c.LiveHolders.Count < target)
             .OrderBy(c => c.LiveHolders.Count)
             .ToList();
+
+        var withoutLiveCopy = chunks.Count(c => c.LiveHolders.Count == 0);
+        if (withoutLiveCopy > 0)
+            logger.LogWarning("{Count} chunk(s) currently have no live copy and cannot be repaired until a holder comes back", withoutLiveCopy);
+
+        if (needing.Count == 0)
+            return; // healthy: stay quiet
 
         // 2. Plan the copies. "Load" starts at each node's chunk count and grows as we assign, so a big repair
         //    is spread over the nodes instead of piling onto the one that was emptiest at the start.
@@ -84,7 +98,7 @@ public class RepairService(
 
             for (var missing = target - chunk.LiveHolders.Count; missing > 0 && orders.Count < settings.RepairBatchSize; missing--)
             {
-                // Live nodes that don't already hold it (a dead holder's stale row also excludes it: it can't be used anyway).
+                // A live node that doesn't already hold it, with the fewest chunks.
                 var candidate = alive.Values
                     .Where(n => !chunk.Holders.Contains(n.NodeId) && !chosen.Contains(n.NodeId))
                     .OrderBy(n => load[n.NodeId])
@@ -102,7 +116,7 @@ public class RepairService(
             }
         }
 
-        // 3. Carry them out, a few at a time. Results are collected and written to the database afterwards, sequentially
+        // 3. Carry them out, a few at a time. Results are written to the database afterwards, one by one
         //    (a DbContext is not thread-safe).
         var succeeded = new ConcurrentBag<(string Hash, string NodeId)>();
         var failed = 0;
@@ -120,27 +134,7 @@ public class RepairService(
         foreach (var (hash, nodeId) in succeeded)
             await db.Database.ExecuteSqlAsync($"INSERT OR IGNORE INTO ChunkLocations (Hash, NodeId) VALUES ({hash}, {nodeId})", cancellationToken);
 
-        var summary = new RepairSummary(needing.Count, succeeded.Count, failed, skipped, analysis.WithoutLiveCopy);
-        Report(summary);
-        return summary;
-    }
-
-    private void Report(RepairSummary summary)
-    {
-        if (summary.UnderReplicated > 0)
-        {
-            logger.LogInformation("repair: {UnderReplicated} chunks short of copies, {Repaired} copied, {Failed} failed, {Skipped} skipped (no node to copy to)",
-                summary.UnderReplicated, summary.Repaired, summary.Failed, summary.Skipped);
-        }
-
-        // Chunks with no live copy can't be repaired now; they may come back when a node does. Say so only when it changes.
-        if (summary.WithoutLiveCopy != _lastReportedLost)
-        {
-            if (summary.WithoutLiveCopy > 0)
-                logger.LogWarning("{Count} chunk(s) currently have no live copy and cannot be repaired until a holder comes back", summary.WithoutLiveCopy);
-            else
-                logger.LogInformation("every chunk has at least one live copy again");
-            _lastReportedLost = summary.WithoutLiveCopy;
-        }
+        logger.LogInformation("repair: {Short} chunks short of copies, {Copied} copied, {Failed} failed, {Skipped} skipped (no node to copy to)",
+            needing.Count, succeeded.Count, failed, skipped);
     }
 }

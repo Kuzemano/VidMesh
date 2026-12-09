@@ -10,7 +10,6 @@ builder.Services.AddSingleton<ChunkStore>();
 builder.Services.AddCoordinatorClient();
 builder.Services.AddPeerClient();
 builder.Services.AddHostedService<HeartbeatService>();
-builder.Services.AddHostedService<DiskScrubber>();
 
 var app = builder.Build();
 app.UseVidMeshDefaults();

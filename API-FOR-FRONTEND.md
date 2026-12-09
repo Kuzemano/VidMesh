@@ -22,7 +22,6 @@ CORS is enabled for `http://localhost:5173` (Vite) and `http://localhost:3000`. 
 | **One video / progress** | `GET http://localhost:5200/videos/{id}` | `VideoDto`. Poll every ~2 s while `status` is `"Processing"` |
 | **Play** | give `playbackUrl` from the `VideoDto` to hls.js | see below |
 | **Cluster health** (optional page) | `GET http://localhost:5200/nodes` | `NodeStatusDto[]` |
-| **Redundancy** (optional) | `GET http://localhost:5200/chunks/stats` | `ChunkStatsDto` |
 
 ### `VideoDto`
 ```json
@@ -47,13 +46,8 @@ CORS is enabled for `http://localhost:5173` (Vite) and `http://localhost:3000`. 
 ```
 A node shows `isAlive: false` about 30 s after it stops (try `docker stop node3`).
 
-### `ChunkStatsDto`
-```json
-{ "chunksInUse": 15, "fullyReplicated": 15, "underReplicated": 0, "withoutLiveCopy": 0, "replicationFactor": 3, "liveNodes": 4 }
-```
-
 ## Errors
-Every 4xx/5xx has the same body: `{ "error": "readable message" }`.
+Errors returned by the API itself have the body `{ "error": "readable message" }`. A few errors produced by the web framework (an unknown URL, a wrong HTTP method, a wrong upload content type, an upload over the size limit) can come with an **empty body**, so always check the status code first.
 
 | Status | Meaning |
 |---|---|
@@ -101,4 +95,4 @@ It is readable from JavaScript (e.g. in an hls.js `xhrSetup`/loader hook) and vi
 
 ## Handy for development
 - A test video: `ffmpeg -f lavfi -i testsrc=duration=60:size=1280x720:rate=30 -f lavfi -i sine=frequency=440:duration=60 -c:v libx264 -pix_fmt yuv420p -c:a aac test.mp4`
-- Show the "kill a node" moment in the UI by polling `GET /nodes` and `GET /chunks/stats` every 2 s while running `docker stop node3`.
+- Show the "kill a node" moment in the UI by polling `GET /nodes` every 2 s while running `docker stop node3`.

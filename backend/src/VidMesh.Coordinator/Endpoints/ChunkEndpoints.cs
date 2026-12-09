@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using VidMesh.Shared;
 
 namespace VidMesh.Coordinator;
@@ -22,28 +21,7 @@ public static class ChunkEndpoints
             .Produces(StatusCodes.Status202Accepted)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
 
-        // Public (no cluster key): a health summary for the demo and the frontend.
-        app.MapGet("/chunks/stats", GetStats)
-            .WithTags("Chunks")
-            .WithSummary("How many chunks are fully replicated, short of copies, or without any live copy.")
-            .Produces<ChunkStatsDto>();
-
         return app;
-    }
-
-    private static async Task<IResult> GetStats(
-        CoordinatorDb db, NodeRegistry registry, IOptions<CoordinatorOptions> options, CancellationToken cancellationToken)
-    {
-        var target = options.Value.ReplicationFactor;
-        var analysis = await ReplicationAnalyzer.AnalyzeAsync(db, registry, cancellationToken);
-
-        return TypedResults.Ok(new ChunkStatsDto(
-            analysis.ChunksInUse,
-            analysis.Chunks.Count(c => c.LiveHolders.Count >= target),
-            analysis.Chunks.Count(c => c.LiveHolders.Count > 0 && c.LiveHolders.Count < target),
-            analysis.WithoutLiveCopy,
-            target,
-            registry.GetAlive().Count));
     }
 
     private static async Task<IResult> GetLocations(string hash, CoordinatorDb db, NodeRegistry registry, CancellationToken cancellationToken)

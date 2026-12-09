@@ -18,7 +18,7 @@ and the **Storage Nodes** are the peers. Full design: `opis-na-proektot (1).md`.
 |---|---|---|
 | **Coordinator** | 5200 | Accepts uploads, cuts video with ffmpeg, decides where chunks go, tracks which nodes are alive, repairs missing copies. SQLite database |
 | **Gateway** | 5100 | What the video player talks to: builds the HLS playlist, fetches chunks from nodes, verifies hashes, fails over between copies |
-| **Storage Node** ×4 | 6001-6004 | Stores chunks by hash on its own disk, serves them, sends heartbeats, scrubs its own disk for corruption |
+| **Storage Node** ×4 | 6001-6004 | Stores chunks by hash on its own disk, serves them, sends heartbeats |
 
 ## Run it
 
@@ -46,7 +46,7 @@ Stop with `docker compose down` (add `-v` to also delete all videos and chunks).
 4. **While it plays**, kill a node: `docker stop node3`. The video keeps playing.
 5. Watch the Coordinator react: `docker compose logs -f coordinator`
    → `node-3 is DEAD (last seen 32s ago)` → `repair: 12 chunks short of copies, 12 copied, 0 failed`.
-   `GET http://localhost:5200/chunks/stats` shows the redundancy; `GET /nodes` shows who is alive.
+   `GET http://localhost:5200/nodes` shows who is alive.
 6. Bring it back: `docker start node3` → `node-3 is ALIVE again`.
 
 No test video? Make one: `ffmpeg -f lavfi -i testsrc=duration=60:size=1280x720:rate=30 -f lavfi -i sine=frequency=440:duration=60 -c:v libx264 -pix_fmt yuv420p -c:a aac samples/test.mp4`
@@ -96,11 +96,11 @@ set `PUBLIC_GATEWAY_URL` in `.env` to the Docker machine's address, e.g. `http:/
 | `Gateway__CoordinatorUrl` | `http://localhost:5200` | |
 | `Gateway__NodeTimeoutSeconds` / `ChunkCacheMb` | 3 / 200 | Per-node timeout, verified-chunk cache |
 | `Node__Id`, `Node__PublicAddress`, `Node__DataPath`, `Node__CoordinatorUrl` | – | Identity and location of a node |
-| `Node__HeartbeatSeconds` / `MaxChunkMb` / `MinFreeSpaceMb` / `ScrubIntervalMinutes` | 5 / 20 / 100 / 10 | Heartbeat, chunk size cap, disk reserve, disk scrub (0 = off) |
+| `Node__HeartbeatSeconds` / `MaxChunkMb` / `MinFreeSpaceMb` | 5 / 20 / 100 | Heartbeat, chunk size cap, disk reserve |
 
 ## How it stays correct
 
-- A chunk's **name is its SHA-256**. Nodes hash what they receive, the Gateway hashes what it fetches, and each node re-hashes its disk periodically.
+- A chunk's **name is its SHA-256**. Nodes hash what they receive, the Gateway hashes what it fetches.
 - A video is **Ready only when every segment has at least 2 stored copies**; its segment list is written once, in one transaction, and never changes.
 - **Failover:** the Gateway tries another copy when a node is dead, slow, missing the chunk, or returns corrupt data (and reports bad copies).
 - **Repair:** only the Coordinator decides who copies what, so two nodes never repair the same chunk.
@@ -108,6 +108,6 @@ set `PUBLIC_GATEWAY_URL` in `.env` to the Docker machine's address, e.g. `http:/
 
 ## Known limits
 
-One Coordinator (if it is down, uploads stop; videos already opened keep playing). Built for a closed network: no login, HTTP between
+One Coordinator (if it is down, uploads stop, and the Gateway can only serve playlists and chunks it already has cached). Built for a closed network: no login, HTTP between
 services, a shared secret only. One resolution (no adaptive quality). Extra copies created by repair are not removed when a node returns.
-Chunks of failed uploads are left as garbage on nodes.
+Chunks of failed uploads are left as garbage on nodes. There is no periodic disk scrub (the design document's section 6.7); corruption is found when a chunk is read.
