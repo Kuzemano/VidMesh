@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -55,7 +56,7 @@ public static class ServiceDefaults
             if (exception is BadHttpRequestException bad)
             {
                 context.Response.StatusCode = bad.StatusCode;
-                await context.Response.WriteAsJsonAsync(new ErrorResponse("bad request"));
+                await context.Response.WriteAsJsonAsync(new ErrorResponse(bad.Message));
                 return;
             }
 
@@ -66,6 +67,16 @@ public static class ServiceDefaults
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
             await context.Response.WriteAsJsonAsync(new ErrorResponse("internal error"));
         }));
+
+        // Errors the framework produces itself (unknown route -> 404, wrong content type -> 415, ...) have an empty body.
+        // Give them the same { "error": "..." } shape as every error we write by hand. Responses that already have a body
+        // (all of ours) are left alone.
+        app.UseStatusCodePages(async context =>
+        {
+            var response = context.HttpContext.Response;
+            var reason = ReasonPhrases.GetReasonPhrase(response.StatusCode).ToLowerInvariant();
+            await response.WriteAsJsonAsync(new ErrorResponse(string.IsNullOrEmpty(reason) ? "error" : reason));
+        });
 
         // Must come before the endpoints are mapped, or CORS headers are not added.
         app.UseCors();

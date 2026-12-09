@@ -64,6 +64,25 @@ public class CoordinatorClient(HttpClient http, ILogger<CoordinatorClient> logge
         }
     }
 
+    /// <summary>Tells the Coordinator that a copy held by <paramref name="nodeId"/> is bad. Best effort: never throws.</summary>
+    public async Task ReportBadChunkAsync(string hash, string nodeId, string reason, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync($"/chunks/{hash}/report", new ReportChunkRequest(nodeId, reason), cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                logger.LogWarning("Coordinator refused the report about chunk {Hash}: HTTP {Status}{Hint}", hash, (int)response.StatusCode, Hint(response.StatusCode));
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogWarning("Could not report corrupt chunk {Hash}, Coordinator unreachable: {Reason}", hash, ex.Message);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Could not report corrupt chunk {Hash}: the Coordinator did not answer in time", hash);
+        }
+    }
+
     // A 401 almost always means the two services were started with different Cluster:Key values.
     private static string Hint(HttpStatusCode status)
         => status == HttpStatusCode.Unauthorized ? " (check that Cluster:Key matches the Coordinator's)" : "";
